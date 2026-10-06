@@ -13,6 +13,7 @@ import {
   RevenueByProductList,
 } from './RevenueSection'
 import { PageViewsChart, TopPagesList } from './PageViewsSection'
+import { CoachDnaTiles, CoachDnaCompletionsChart, CoachDnaCoachesTable } from './CoachDnaSection'
 import { TileSkeleton, ChartSkeleton } from './components'
 
 export const metadata = { title: 'App Performance — Admin' }
@@ -39,7 +40,7 @@ export default async function AdminPerformancePage() {
 
       <div>
         <h1 className="app-heading text-2xl">App Performance</h1>
-        <p className="text-sm text-zinc-500 mt-0.5">Sign-ups, activity, revenue &amp; page traffic</p>
+        <p className="text-sm text-zinc-500 mt-0.5">Sign-ups, activity, Coach DNA, revenue &amp; page traffic</p>
       </div>
 
       <section>
@@ -71,6 +72,21 @@ export default async function AdminPerformancePage() {
           </Suspense>
           <Suspense fallback={<ChartSkeleton />}>
             <MessagesChart />
+          </Suspense>
+        </div>
+      </section>
+
+      <section>
+        <SectionHeading>Coach DNA</SectionHeading>
+        <div className="space-y-3">
+          <Suspense fallback={<TileSkeleton />}>
+            <CoachDnaTiles />
+          </Suspense>
+          <Suspense fallback={<ChartSkeleton />}>
+            <CoachDnaCompletionsChart />
+          </Suspense>
+          <Suspense fallback={<ChartSkeleton />}>
+            <CoachDnaCoachesTable />
           </Suspense>
         </div>
       </section>

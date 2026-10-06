@@ -1,6 +1,9 @@
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
+import { createServiceClient } from '@/lib/supabase/service'
+import { fetchAllRows } from '@/lib/supabase/pagination'
+import { aggregateCoachDnaTotals, describeCoachDnaCard, type AttemptRow } from '@/lib/metrics/coach-dna'
 import { Users, PenTool, CalendarDays, MessageSquare, ListVideo, Tag, ShieldCheck, ArrowRight, TrendingUp, Building2, Clock, HeartPulse, FileText, Mail, LineChart, Brain } from 'lucide-react'
 
 export const metadata = { title: 'Admin — 18th Man' }
@@ -24,6 +27,7 @@ export default async function AdminPage() {
     clubsRes,
     pendingDrillsRes,
     wellbeingRes,
+    coachDnaAttempts,
   ] = await Promise.all([
     supabase.from('profiles').select('id', { count: 'exact', head: true }),
     supabase.from('drills').select('id', { count: 'exact', head: true }),
@@ -35,7 +39,19 @@ export default async function AdminPage() {
     supabase.from('clubs').select('id', { count: 'exact', head: true }),
     supabase.from('drills').select('id', { count: 'exact', head: true }).eq('approval_status', 'pending').eq('is_public', true),
     supabase.from('wellbeing_resources').select('id', { count: 'exact', head: true }),
+    // Coaches can only read their own attempts under RLS, so the card counts through the service role.
+    fetchAllRows<AttemptRow>((from, to) =>
+      createServiceClient()
+        .from('assessment_attempts')
+        .select('coach_id, assessment_type, started_at, completed_at')
+        .order('id', { ascending: true })
+        .range(from, to)
+    ).catch(() => null),
   ])
+
+  const coachDnaDescription = coachDnaAttempts
+    ? describeCoachDnaCard(aggregateCoachDnaTotals({ attempts: coachDnaAttempts, feedbackRequests: [], feedbackResponses: [] }))
+    : 'Coaching self-assessment and 360 feedback'
 
   const stats = [
     { label: 'Total Users', value: usersRes.count ?? 0, icon: Users, accent: 'text-indigo-400', bg: 'bg-indigo-500/10 border-indigo-500/20' },
@@ -109,14 +125,14 @@ export default async function AdminPage() {
       href: '/admin/performance',
       icon: LineChart,
       label: 'App Performance',
-      description: 'Sign-ups, activity, revenue & page views',
+      description: 'Sign-ups, activity, Coach DNA, revenue & page views',
       colour: 'border-teal-500/20 hover:border-teal-500/40 text-teal-400',
     },
     {
       href: '/coach-dna',
       icon: Brain,
       label: 'Coach DNA',
-      description: 'Coaching self-assessment and 360 feedback',
+      description: coachDnaDescription,
       colour: 'border-orange-500/20 hover:border-orange-500/40 text-orange-400',
     },
   ]
