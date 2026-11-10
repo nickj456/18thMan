@@ -1,0 +1,92 @@
+// Pure helpers for sending Clip Builder clips to Engine Room: which clips can go, and the messages around it.
+
+const r1 = (n) => Math.round(n * 10) / 10
+
+export function clipFingerprint({ engineRoomId, stat, startSeconds, durationSeconds }) {
+  return `${engineRoomId}|${stat}|${startSeconds.toFixed(1)}|${durationSeconds.toFixed(1)}`
+}
+
+// One line per clip that can go, using the event's current player, stat and half.
+export function planClipSend(clips, events, players, engineRoomKeys) {
+  const send = []
+  let already = 0
+  const skipped = { noEvent: 0, oldClip: 0, noLink: 0, opposition: 0, unknownStat: 0 }
+  const keys = new Set(engineRoomKeys || [])
+
+  for (const clip of clips || []) {
+    if (clip.eventId == null) { skipped.oldClip++; continue }
+    const event = (events || []).find((e) => e.id === clip.eventId)
+    if (!event) { skipped.noEvent++; continue }
+    const player = (players || []).find((p) => p.id === event.playerId)
+    if (event.playerId === 'opp' || player?.isOpposition) { skipped.opposition++; continue }
+    if (!player?.engineRoomId) { skipped.noLink++; continue }
+    const stat = event.statKey
+    if (stat === 'metres' || !keys.has(stat)) { skipped.unknownStat++; continue }
+
+    const startSeconds = r1(Math.max(0, clip.inPoint))
+    const durationSeconds = Math.min(40, Math.max(0.5, r1(clip.outPoint - clip.inPoint)))
+    const fingerprint = clipFingerprint({ engineRoomId: player.engineRoomId, stat, startSeconds, durationSeconds })
+    if (clip.engineRoom?.fingerprint === fingerprint) { already++; continue }
+
+    send.push({
+      clipId: clip.id,
+      engineRoomId: player.engineRoomId,
+      eventId: event.id,
+      stat,
+      half: event.half === 1 || event.half === 2 ? event.half : null,
+      startSeconds,
+      durationSeconds,
+      inPoint: clip.inPoint,
+      outPoint: clip.outPoint,
+      fingerprint,
+    })
+  }
+  return { send, already, skipped }
+}
+
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
+
+function skipParts(skipped) {
+  const s = skipped || {}
+  const parts = []
+  if (s.noLink) parts.push(`${s.noLink} with no Engine Room link`)
+  if (s.oldClip) parts.push(`${s.oldClip} made before this update (make it again in Clip Builder)`)
+  if (s.noEvent) parts.push(`${s.noEvent} whose tag was deleted`)
+  if (s.opposition) parts.push(`${s.opposition} of the opposition`)
+  if (s.unknownStat) parts.push(`${s.unknownStat} for stats Engine Room doesn't count`)
+  return parts
+}
+
+function skipTotal(skipped) {
+  return Object.values(skipped || {}).reduce((a, b) => a + b, 0)
+}
+
+export function sendClipsCheck(sessionId, plan) {
+  if (!sessionId) {
+    return { ok: false, message: 'Save the session first (💾) so Engine Room can recognise it if you send it again.' }
+  }
+  const parts = skipParts(plan.skipped)
+  if (!plan.send.length) {
+    if (plan.already && !parts.length) {
+      return { ok: false, message: `Nothing new to send: ${plural(plan.already, 'clip is', 'clips are')} already in Engine Room.` }
+    }
+    const why = parts.length ? ` ${skipTotal(plan.skipped)} skipped: ${parts.join(', ')}.` : ''
+    const had = plan.already ? ` ${plural(plan.already, 'clip is', 'clips are')} already in Engine Room.` : ''
+    return { ok: false, message: `No clips can be sent.${why}${had}` }
+  }
+  let confirm = `Send ${plural(plan.send.length, 'clip', 'clips')} to Engine Room? They're sent without sound. A coach checks them before players see them.`
+  if (parts.length) confirm += ` ${skipTotal(plan.skipped)} skipped: ${parts.join(', ')}.`
+  return { ok: true, confirm }
+}
+
+export function sendClipsResultMessage({ sent = 0, already = 0, failed = 0, skipped, error }) {
+  if (error) {
+    return `${sent} of ${sent + failed} sent before it stopped: ${error}`
+  }
+  const out = [`${plural(sent, 'clip', 'clips')} sent.`]
+  if (already) out.push(`${already} ${already === 1 ? 'was' : 'were'} already there.`)
+  if (failed) out.push(`${failed} failed.`)
+  const parts = skipParts(skipped)
+  if (parts.length) out.push(`${skipTotal(skipped)} skipped: ${parts.join(', ')}.`)
+  return out.join(' ')
+}

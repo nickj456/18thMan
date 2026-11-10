@@ -76,12 +76,15 @@ export default function ClipBuilder({ players, events, addClip, videoRef, showNo
           outPoint,
           label: `${ev.statLabel} – ${ev.playerName} ${fmt(ev.timestamp)}`,
           playerName: ev.playerName,
+          eventId: ev.id,
+          statKey: ev.statKey,
+          playerId: ev.playerId,
         })
       }
     })
     if (!newClips.length) return
 
-    newClips.forEach(clip => addClip?.({ id: clip.id, inPoint: clip.inPoint, outPoint: clip.outPoint, label: clip.label, playerName: clip.playerName }))
+    newClips.forEach(clip => addClip?.({ id: clip.id, inPoint: clip.inPoint, outPoint: clip.outPoint, label: clip.label, playerName: clip.playerName, eventId: clip.eventId, statKey: clip.statKey, playerId: clip.playerId }))
 
     if (!mergeAfterExport) {
       showNotification?.(`${newClips.length} clips created — go to Clips tab to export`)
