@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   clipFingerprint,
   planClipSend,
+  summariseClipResults,
   sendClipsCheck,
   sendClipsResultMessage,
 } from './engineRoomClips.js'
@@ -32,8 +33,8 @@ describe('planClipSend', () => {
       startSeconds: 95, durationSeconds: 10, inPoint: 95, outPoint: 105,
       fingerprint: 'er-a|tackle|95.0|10.0',
     }])
-    expect(r.already).toBe(0)
-    expect(r.skipped).toEqual({ noEvent: 0, oldClip: 0, noLink: 0, opposition: 0, unknownStat: 0 })
+    expect(r.sentBefore).toBe(0)
+    expect(r.skipped).toEqual({ noEvent: 0, oldClip: 0, noLink: 0, opposition: 0, unknownStat: 0, sameMoment: 0 })
   })
   it('sends a numeric event id as a string and still matches it', () => {
     expect(plan([clip({ eventId: 10 })], [ev({ id: 10 })]).send[0].eventId).toBe('10')
@@ -70,52 +71,68 @@ describe('planClipSend', () => {
   })
   it('rounds to 0.1 and clamps duration to 0.5..40', () => {
     const r = plan(
-      [clip({ id: 1, inPoint: 10.04, outPoint: 15.26 }), clip({ id: 2, inPoint: 10, outPoint: 10.1 }), clip({ id: 3, inPoint: 0, outPoint: 100 })],
-      [ev()],
+      [clip({ id: 1, inPoint: 10.04, outPoint: 15.26 }), clip({ id: 2, eventId: 11, inPoint: 10, outPoint: 10.1 }), clip({ id: 3, eventId: 12, inPoint: 0, outPoint: 100 })],
+      [ev(), ev({ id: 11 }), ev({ id: 12 })],
     )
     expect(r.send.map((s) => s.startSeconds)).toEqual([10, 10, 0])
     expect(r.send.map((s) => s.durationSeconds)).toEqual([5.2, 0.5, 40])
   })
-  it('counts a matching fingerprint as already, and resends when the inPoint moved', () => {
+  it('still sends a clip whose fingerprint matches, counting it as sent before; resends when the inPoint moved', () => {
     const sent = clip({ engineRoom: { fingerprint: 'er-a|tackle|95.0|10.0' } })
     const r = plan([sent], [ev()])
-    expect(r.already).toBe(1)
-    expect(r.send).toHaveLength(0)
+    expect(r.sentBefore).toBe(1)
+    expect(r.send).toHaveLength(1)
     const moved = plan([{ ...sent, inPoint: 94, outPoint: 105 }], [ev()])
-    expect(moved.already).toBe(0)
+    expect(moved.sentBefore).toBe(0)
     expect(moved.send).toHaveLength(1)
+  })
+  it('sends only the last of two clips of the same moment', () => {
+    const r = plan([clip({ id: 1 }), clip({ id: 2, inPoint: 90 }), clip({ id: 3, eventId: 11 })], [ev(), ev({ id: 11 })])
+    expect(r.send.map((s) => s.clipId)).toEqual([2, 3])
+    expect(r.skipped.sameMoment).toBe(1)
+  })
+  it('does not count a dropped same-moment clip as sent before', () => {
+    const r = plan([clip({ id: 1, engineRoom: { fingerprint: 'er-a|tackle|95.0|10.0' } }), clip({ id: 2, inPoint: 90 })], [ev()])
+    expect(r.sentBefore).toBe(0)
   })
 })
 
-const emptySkips = { noEvent: 0, oldClip: 0, noLink: 0, opposition: 0, unknownStat: 0 }
+const emptySkips = { noEvent: 0, oldClip: 0, noLink: 0, opposition: 0, unknownStat: 0, sameMoment: 0 }
 
 describe('sendClipsCheck', () => {
   it('needs a saved session', () => {
-    expect(sendClipsCheck('', { send: [{}], already: 0, skipped: emptySkips })).toEqual({
+    expect(sendClipsCheck('', { send: [{}], sentBefore: 0, skipped: emptySkips })).toEqual({
       ok: false,
       message: 'Save the session first (💾) so Engine Room can recognise it if you send it again.',
     })
   })
   it('names skip reasons when nothing can be sent', () => {
-    const r = sendClipsCheck('s1', { send: [], already: 0, skipped: { ...emptySkips, noLink: 2, oldClip: 1 } })
+    const r = sendClipsCheck('s1', { send: [], sentBefore: 0, skipped: { ...emptySkips, noLink: 2, oldClip: 1 } })
     expect(r.ok).toBe(false)
     expect(r.message).toContain('2 with no Engine Room link')
     expect(r.message).toContain('1 not made from a tag')
   })
-  it('says so when everything is already there', () => {
-    const r = sendClipsCheck('s1', { send: [], already: 3, skipped: emptySkips })
-    expect(r.ok).toBe(false)
-    expect(r.message).toMatch(/already/)
+  it('says nothing can be sent when nothing is sendable', () => {
+    const r = sendClipsCheck('s1', { send: [], sentBefore: 0, skipped: emptySkips })
+    expect(r).toEqual({ ok: false, message: 'No clips can be sent.' })
+  })
+  it('names the same-moment skip', () => {
+    const r = sendClipsCheck('s1', { send: [{}], sentBefore: 0, skipped: { ...emptySkips, sameMoment: 2 } })
+    expect(r.confirm).toContain('2 skipped: 2 another clip of the same moment.')
+  })
+  it('says how many were sent before', () => {
+    const r = sendClipsCheck('s1', { send: new Array(21).fill({}), sentBefore: 6, skipped: emptySkips })
+    expect(r.confirm).toBe("Send 21 clips to Engine Room? 6 were sent before; Engine Room skips any it already has. They're sent without sound. A coach checks them before players see them.")
   })
   it('builds the confirm text', () => {
     const send = new Array(21).fill({})
-    expect(sendClipsCheck('s1', { send, already: 0, skipped: emptySkips })).toEqual({
+    expect(sendClipsCheck('s1', { send, sentBefore: 0, skipped: emptySkips })).toEqual({
       ok: true,
       confirm: "Send 21 clips to Engine Room? They're sent without sound. A coach checks them before players see them.",
     })
   })
   it('adds a skipped line', () => {
-    const r = sendClipsCheck('s1', { send: [{}], already: 0, skipped: { ...emptySkips, noLink: 2, oldClip: 1 } })
+    const r = sendClipsCheck('s1', { send: [{}], sentBefore: 0, skipped: { ...emptySkips, noLink: 2, oldClip: 1 } })
     expect(r.confirm).toContain('Send 1 clip to Engine Room?')
     expect(r.confirm).toContain('3 skipped: 2 with no Engine Room link, 1 not made from a tag (make them in Clip Builder).')
   })
@@ -129,7 +146,26 @@ describe('sendClipsResultMessage', () => {
     expect(sendClipsResultMessage({ sent: 8, already: 0, failed: 13, skipped: emptySkips, error: 'No connection' }))
       .toBe('8 of 21 sent before it stopped: No connection')
   })
+  it('shows the first clip error with the failed count', () => {
+    expect(sendClipsResultMessage({ sent: 19, already: 0, failed: 2, skipped: emptySkips, firstError: 'That clip is too big.' }))
+      .toBe('19 clips sent. 2 failed: That clip is too big.')
+  })
   it('reports failed clips without an error', () => {
     expect(sendClipsResultMessage({ sent: 5, already: 0, failed: 1, skipped: emptySkips })).toContain('1 failed')
+  })
+})
+
+describe('summariseClipResults', () => {
+  const r = (status, error) => ({ status, error })
+  it('counts sent, already and failed, and keeps the first error', () => {
+    expect(summariseClipResults([r('sent'), r('already'), r('failed', 'Too big.'), r('failed', 'Other.')], 4, false))
+      .toEqual({ sent: 1, already: 1, failed: 2, firstError: 'Too big.' })
+  })
+  it('when stopped, failed is clips not sent and not already, including never attempted', () => {
+    expect(summariseClipResults([r('sent'), r('already'), r('failed', 'x')], 10, true))
+      .toEqual({ sent: 1, already: 1, failed: 8, firstError: 'x' })
+  })
+  it('has no firstError when nothing failed', () => {
+    expect(summariseClipResults([r('sent')], 1, false).firstError).toBeNull()
   })
 })

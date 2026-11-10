@@ -32,6 +32,9 @@ describe('clipEncodeArgs', () => {
   it('is silent, scaled, and never stream-copies', () => {
     const a = clipEncodeArgs(base)
     expect(a).toContain('-an')
+    expect(a).toContain('-sn')
+    expect(a).toContain('-dn')
+    expect(a.slice(a.indexOf('-map_metadata'), a.indexOf('-map_metadata') + 2)).toEqual(['-map_metadata', '-1'])
     expect(a).toContain("scale=-2:'min(720,ih)'")
     expect(a.join(' ')).not.toContain('-c copy')
     expect(a.slice(-1)[0]).toBe('out.mp4')
@@ -106,7 +109,7 @@ describe('sendClips', () => {
   it.each([
     [401, 'Wrong or old connection code.'],
     [404, 'Send Stats for this match first.'],
-    [503, 'Clips are switched off.'],
+    [503, 'Engine Room had a problem. Try again in a minute.'],
   ])('stops early on %i keeping earlier results', async (status, msg) => {
     const { tmpDir, encode } = setup()
     let n = 0

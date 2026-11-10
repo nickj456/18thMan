@@ -12,13 +12,13 @@
 
 **Tech Stack:** Electron 33 (CommonJS main), React 18 + Vite, Vitest (`src/**/*.test.{js,mjs}`), ffmpeg-static.
 
-**Spec:** `C:\Users\nickj\er-clips\docs\superpowers\specs\2026-11-10-match-clips-design.md`. The Engine Room side, with the exact API contract, is in `C:\Users\nickj\er-clips\docs\superpowers\plans\2026-11-10-match-clips-engine-room.md` (Task 2, "Wire contract").
+**Spec:** `docs/superpowers/specs/2026-11-10-match-clips-design.md` in the Engine Room repo (ENGINE_ROOM_DIR). The Engine Room side, with the exact API contract, is in `docs/superpowers/plans/2026-11-10-match-clips-engine-room.md` in the same repo (Task 2, "Wire contract").
 
-**Working copy:** `C:\Users\nickj\er-clips-desktop`, branch `feat/engine-room-clips` off `origin/main` (v1.15.0). Run `npm ci` once. Never touch `C:\Users\nickj\18th Man`: Nick has his own branch and edits there.
+**Working copy:** a separate worktree, branch `feat/engine-room-clips` off `origin/main` (v1.15.0). Run `npm ci` once. Never touch the maintainer's own checkout of this repo: they have their own branch and edit there.
 
 ## Global Constraints
 
-- **The repo is public.** No personal paths, names, codes or data in committed files. That includes removing the existing `C:/Users/nickj/er-matches` default in `scripts/engine-room-contract-check.mjs`: require `ENGINE_ROOM_DIR` and exit with a message if it's not set.
+- **The repo is public.** No personal paths, names, codes or data in committed files. That includes removing the existing old hard-coded local-path default in `scripts/engine-room-contract-check.mjs`: require `ENGINE_ROOM_DIR` and exit with a message if it's not set.
 - **Network calls only in the main process** (`src/main/engineRoomClient.js`). Requests to Engine Room are https only, except `localhost` and `127.0.0.1`, with `redirect: 'error'`. Upload addresses follow the same rule.
 - **No sound in any uploaded file.** ffmpeg's `-an` must be there, and a test asserts it.
 - **Buttons show only when Engine Room is set up.** Both appear only when `engineRoomOn` is true (`engineRoomEnabled`).
@@ -29,7 +29,7 @@
   - Then `PUT uploadUrl` with the mp4 bytes and `content-type: video/mp4`.
   - Then `POST {url}/api/analyst/clips/done` with `{ clipId }`, which returns 200 `{ status: 'ready' }` or 400 `{ error }`.
   - `matchRef` is the session ID, the same `ref` that Send Stats sends.
-- **Version.** `package.json` version becomes `1.16.0`. Don't tag or release; Nick decides that.
+- **Version.** `package.json` version becomes `1.16.0`. Don't tag or release; the maintainer decides that.
 
 ## Review Focus
 
@@ -181,5 +181,5 @@
 - [ ] **Step 3: Run the checks.**
   - `npx vitest run` → all pass.
   - `npm run build` (Vite) → builds.
-  - `ENGINE_ROOM_DIR=C:/Users/nickj/er-clips npx tsx scripts/engine-room-contract-check.mjs` → accepted and rejected as expected. Run this once Engine Room Task 2 is merged into `feat/match-clips`.
+  - `ENGINE_ROOM_DIR=<path to the Engine Room repo> npx tsx scripts/engine-room-contract-check.mjs` → accepted and rejected as expected. Run this once Engine Room Task 2 is merged into `feat/match-clips`.
 - [ ] **Step 4: Commit.** `feat(engine-room): SEND STATS and SEND CLIPS buttons; v1.16.0`

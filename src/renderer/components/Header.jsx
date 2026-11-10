@@ -4,7 +4,7 @@ import EmailSettings from './EmailSettings'
 import EngineRoomSettings from './EngineRoomSettings'
 import ExportModal from './ExportModal'
 import { buildMatchPayload, sendCheck, sendSuccessMessage, ENGINE_ROOM_KEYS } from '../utils/engineRoom'
-import { planClipSend, sendClipsCheck, sendClipsResultMessage } from '../utils/engineRoomClips'
+import { planClipSend, sendClipsCheck, sendClipsResultMessage, summariseClipResults } from '../utils/engineRoomClips'
 
 export default function Header({
   videoFile, events, clips, players, outputFolder, showNotification,
@@ -86,11 +86,9 @@ export default function Header({
       })
       const results = res?.results || []
       markClipsSent?.(results)
-      const sent = results.filter(r => r.status === 'sent').length
-      const alreadyThere = results.filter(r => r.status === 'already').length
-      const failed = res?.error ? plan.send.length - sent : results.filter(r => r.status === 'failed').length
+      const { sent, already: alreadyThere, failed, firstError } = summariseClipResults(results, plan.send.length, !!res?.error)
       const message = sendClipsResultMessage({
-        sent, already: plan.already + alreadyThere, failed, skipped: plan.skipped, error: res?.error || null,
+        sent, already: alreadyThere, failed, skipped: plan.skipped, error: res?.error || null, firstError,
       })
       showNotification(message, res?.error ? 'error' : undefined)
     } catch {

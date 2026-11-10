@@ -9,9 +9,10 @@ export function clipFingerprint({ engineRoomId, stat, startSeconds, durationSeco
 // One line per clip that can go, using the event's current player, stat and half.
 export function planClipSend(clips, events, players, engineRoomKeys) {
   const send = []
-  let already = 0
-  const skipped = { noEvent: 0, oldClip: 0, noLink: 0, opposition: 0, unknownStat: 0 }
+  let sentBefore = 0
+  const skipped = { noEvent: 0, oldClip: 0, noLink: 0, opposition: 0, unknownStat: 0, sameMoment: 0 }
   const keys = new Set(engineRoomKeys || [])
+  const sentFingerprints = new Map()
 
   for (const clip of clips || []) {
     if (clip.eventId == null) { skipped.oldClip++; continue }
@@ -26,7 +27,8 @@ export function planClipSend(clips, events, players, engineRoomKeys) {
     const startSeconds = r1(Math.max(0, clip.inPoint))
     const durationSeconds = Math.min(40, Math.max(0.5, r1(clip.outPoint - clip.inPoint)))
     const fingerprint = clipFingerprint({ engineRoomId: player.engineRoomId, stat, startSeconds, durationSeconds })
-    if (clip.engineRoom?.fingerprint === fingerprint) { already++; continue }
+    // Engine Room decides whether it already has the clip; the saved fingerprint only feeds the "sent before" count.
+    if (clip.engineRoom?.fingerprint === fingerprint) { sentBefore++; sentFingerprints.set(clip.id, fingerprint) }
 
     send.push({
       clipId: clip.id,
@@ -41,7 +43,16 @@ export function planClipSend(clips, events, players, engineRoomKeys) {
       fingerprint,
     })
   }
-  return { send, already, skipped }
+  // Two clips of one moment can't both go: the last one in the list wins.
+  const lastIndex = new Map()
+  send.forEach((line, i) => lastIndex.set(line.eventId, i))
+  const kept = send.filter((line, i) => {
+    if (lastIndex.get(line.eventId) === i) return true
+    skipped.sameMoment++
+    if (line.fingerprint === sentFingerprints.get(line.clipId)) sentBefore--
+    return false
+  })
+  return { send: kept, sentBefore, skipped }
 }
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
@@ -54,6 +65,7 @@ function skipParts(skipped) {
   if (s.noEvent) parts.push(`${s.noEvent} whose tag was deleted`)
   if (s.opposition) parts.push(`${s.opposition} of the opposition`)
   if (s.unknownStat) parts.push(`${s.unknownStat} for stats Engine Room doesn't count`)
+  if (s.sameMoment) parts.push(`${s.sameMoment} another clip of the same moment`)
   return parts
 }
 
@@ -67,26 +79,33 @@ export function sendClipsCheck(sessionId, plan) {
   }
   const parts = skipParts(plan.skipped)
   if (!plan.send.length) {
-    if (plan.already && !parts.length) {
-      return { ok: false, message: `Nothing new to send: ${plural(plan.already, 'clip is', 'clips are')} already in Engine Room.` }
-    }
     const why = parts.length ? ` ${skipTotal(plan.skipped)} skipped: ${parts.join(', ')}.` : ''
-    const had = plan.already ? ` ${plural(plan.already, 'clip is', 'clips are')} already in Engine Room.` : ''
-    return { ok: false, message: `No clips can be sent.${why}${had}` }
+    return { ok: false, message: `No clips can be sent.${why}` }
   }
-  let confirm = `Send ${plural(plan.send.length, 'clip', 'clips')} to Engine Room? They're sent without sound. A coach checks them before players see them.`
+  const before = plan.sentBefore ? ` ${plan.sentBefore} ${plan.sentBefore === 1 ? 'was' : 'were'} sent before; Engine Room skips any it already has.` : ''
+  let confirm = `Send ${plural(plan.send.length, 'clip', 'clips')} to Engine Room?${before} They're sent without sound. A coach checks them before players see them.`
   if (parts.length) confirm += ` ${skipTotal(plan.skipped)} skipped: ${parts.join(', ')}.`
   return { ok: true, confirm }
 }
 
-export function sendClipsResultMessage({ sent = 0, already = 0, failed = 0, skipped, error }) {
+export function sendClipsResultMessage({ sent = 0, already = 0, failed = 0, skipped, error, firstError }) {
   if (error) {
     return `${sent} of ${sent + failed} sent before it stopped: ${error}`
   }
   const out = [`${plural(sent, 'clip', 'clips')} sent.`]
   if (already) out.push(`${already} ${already === 1 ? 'was' : 'were'} already there.`)
-  if (failed) out.push(`${failed} failed.`)
+  if (failed) out.push(firstError ? `${failed} failed: ${firstError}` : `${failed} failed.`)
   const parts = skipParts(skipped)
   if (parts.length) out.push(`${skipTotal(skipped)} skipped: ${parts.join(', ')}.`)
   return out.join(' ')
+}
+
+// Counts for the result message. A stopped send counts clips never attempted as failed; 'already' clips are not failures.
+export function summariseClipResults(results, sentTotal, stopped) {
+  const list = results || []
+  const sent = list.filter((r) => r.status === 'sent').length
+  const already = list.filter((r) => r.status === 'already').length
+  const failedResults = list.filter((r) => r.status === 'failed')
+  const failed = stopped ? sentTotal - sent - already : failedResults.length
+  return { sent, already, failed, firstError: failedResults[0]?.error || null }
 }

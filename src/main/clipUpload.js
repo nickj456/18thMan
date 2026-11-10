@@ -13,7 +13,7 @@ function clipEncodeArgs({ source, startSeconds, durationSeconds, output, fromWeb
     ...(fromWeb ? ['-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '5', '-rw_timeout', '30000000'] : []),
     '-i', source,
     '-t', String(durationSeconds),
-    '-an',
+    '-an', '-sn', '-dn', '-map_metadata', '-1',
     '-vf', "scale=-2:'min(720,ih)'",
     '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '28',
     '-maxrate', '2M', '-bufsize', '4M',

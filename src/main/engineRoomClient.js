@@ -6,6 +6,7 @@ const HTTPS_ONLY = 'Use the https:// address for Engine Room.'
 const NOT_ENGINE_ROOM = "That address isn't Engine Room. Check it in ⚙ Settings → Engine Room."
 const UPLOAD_TIMEOUT_MS = 60000
 const INSECURE_UPLOAD = "Engine Room gave an upload address that isn't secure."
+const SERVER_PROBLEM = 'Engine Room had a problem. Try again in a minute.'
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1'])
 
 // The connection code travels in the header, so only https (or a dev server on this machine) may carry it.
@@ -38,6 +39,7 @@ async function requestWithStatus(settings, path, method, body, fetchImpl) {
     })
     const json = await res.json().catch(() => null)
     if (!res.ok) {
+      if (res.status >= 500) return { success: false, error: SERVER_PROBLEM, status: res.status }
       const error = json && typeof json.error === 'string' && json.error ? json.error : `HTTP ${res.status}`
       return { success: false, error, status: res.status }
     }
