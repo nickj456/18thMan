@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { createRequire } from 'module'
 const require = createRequire(import.meta.url)
-const { getSquad, sendMatch } = require('./engineRoomClient.js')
+const { getSquad, sendMatch, requestClipSlot, uploadClip, confirmClip } = require('./engineRoomClient.js')
 
 const settings = { url: 'https://er.example.com/', code: 'abc123' }
 const okResponse = (body, status = 200) => ({
@@ -127,5 +127,39 @@ describe('a 2xx reply that is not from Engine Room', () => {
   it('sendMatch refuses JSON without a string matchId', async () => {
     expect(await sendMatch(settings, {}, vi.fn().mockResolvedValue(okResponse({ message: 'ok' })))).toEqual({ success: false, error: NOT_ER })
     expect(await sendMatch(settings, {}, vi.fn().mockResolvedValue(okResponse({ matchId: 5, message: 'ok' })))).toEqual({ success: false, error: NOT_ER })
+  })
+})
+
+describe('clip calls', () => {
+  it('requestClipSlot posts to /api/analyst/clips and maps both answers', async () => {
+    const f1 = vi.fn().mockResolvedValue(okResponse({ status: 'upload', clipId: 'c', uploadUrl: 'https://s.example.com/u' }))
+    expect(await requestClipSlot(settings, { matchRef: 'S' }, f1)).toEqual({ success: true, status: 'upload', clipId: 'c', uploadUrl: 'https://s.example.com/u' })
+    expect(f1.mock.calls[0][0]).toBe('https://er.example.com/api/analyst/clips')
+    expect(f1.mock.calls[0][1].method).toBe('POST')
+    const f2 = vi.fn().mockResolvedValue(okResponse({ status: 'already', clipId: 'c' }))
+    expect(await requestClipSlot(settings, {}, f2)).toEqual({ success: true, status: 'already', clipId: 'c' })
+  })
+
+  it('requestClipSlot passes the status and Engine Room message on errors', async () => {
+    const f = vi.fn().mockResolvedValue(okResponse({ error: 'Send Stats for this match first.' }, 404))
+    expect(await requestClipSlot(settings, {}, f)).toEqual({ success: false, error: 'Send Stats for this match first.', status: 404 })
+  })
+
+  it('uploadClip PUTs video/mp4 with redirect error to https or localhost only', async () => {
+    const f = vi.fn().mockResolvedValue({ ok: true, status: 200 })
+    expect(await uploadClip('https://s.example.com/u', Buffer.from('x'), f)).toEqual({ success: true })
+    expect(f.mock.calls[0][1]).toMatchObject({ method: 'PUT', redirect: 'error', headers: { 'content-type': 'video/mp4' } })
+    expect((await uploadClip('http://127.0.0.1:54321/u', Buffer.from('x'), f)).success).toBe(true)
+    const bad = await uploadClip('http://s.example.com/u', Buffer.from('x'), f)
+    expect(bad.success).toBe(false)
+    expect(bad.error).toBe("Engine Room gave an upload address that isn't secure.")
+    expect(f).toHaveBeenCalledTimes(2)
+  })
+
+  it('confirmClip posts the clip id to /clips/done', async () => {
+    const f = vi.fn().mockResolvedValue(okResponse({ status: 'ready' }))
+    expect(await confirmClip(settings, 'c1', f)).toEqual({ success: true })
+    expect(f.mock.calls[0][0]).toBe('https://er.example.com/api/analyst/clips/done')
+    expect(JSON.parse(f.mock.calls[0][1].body)).toEqual({ clipId: 'c1' })
   })
 })

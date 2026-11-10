@@ -52,6 +52,12 @@ contextBridge.exposeInMainWorld('electron', {
   saveEngineRoomSettings: (s) => ipcRenderer.invoke('engineRoom:save', s),
   getEngineRoomSquad: () => ipcRenderer.invoke('engineRoom:getSquad'),
   sendToEngineRoom: (payload) => ipcRenderer.invoke('engineRoom:sendMatch', payload),
+  sendClipsToEngineRoom: (args) => ipcRenderer.invoke('engineRoom:sendClips', args),
+  onEngineRoomClipProgress: (cb) => {
+    const handler = (_, p) => cb(p)
+    ipcRenderer.on('engineRoom:clipProgress', handler)
+    return () => ipcRenderer.removeListener('engineRoom:clipProgress', handler)
+  },
 
   onUpdateAvailable: (cb) => ipcRenderer.on('update:available', (_, data) => cb(data)),
   onUpdateReady: (cb) => ipcRenderer.on('update:ready', () => cb()),

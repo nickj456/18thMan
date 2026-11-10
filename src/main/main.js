@@ -667,7 +667,7 @@ ipcMain.handle('ffmpeg:highlightReel', async (event, { clips, outputPath }) => {
 
 // ── IPC: Veo video resolver ───────────────────────────────────────────────────
 
-ipcMain.handle('veo:resolveVideo', async (_, veoUrl) => {
+async function resolveVeoVideo(veoUrl) {
   try {
     const match = veoUrl.match(/matches\/([^/?#]+)/)
     if (!match) return { error: 'Invalid Veo URL — expected https://app.veo.co/matches/...' }
@@ -682,7 +682,9 @@ ipcMain.handle('veo:resolveVideo', async (_, veoUrl) => {
   } catch (err) {
     return { error: err.message }
   }
-})
+}
+
+ipcMain.handle('veo:resolveVideo', (_, veoUrl) => resolveVeoVideo(veoUrl))
 
 // ── IPC: File utilities ───────────────────────────────────────────────────────
 
@@ -777,5 +779,40 @@ ipcMain.handle('engineRoom:sendMatch', async (_, payload) => {
     return await require('./engineRoomClient').sendMatch(store.get('engineRoom', null) || {}, payload)
   } catch (err) {
     return { success: false, error: err.message }
+  }
+})
+
+// Cuts each clip (no sound, 720p max) and uploads it. Progress goes out on engineRoom:clipProgress.
+ipcMain.handle('engineRoom:sendClips', async (event, { matchRef, video, clips } = {}) => {
+  try {
+    let source = video && video.path ? video.path : null
+    if (!source && video && video.veoUrl) {
+      const r = await resolveVeoVideo(video.veoUrl)
+      if (r.url) source = r.url
+    }
+    if (!source) return { results: [], error: 'Open the match video first.' }
+
+    const store = await getStore()
+    const { spawn } = require('child_process')
+    const encode = (args) => new Promise((resolve) => {
+      const proc = spawn(getFfmpegPath(), args)
+      let stderr = ''
+      proc.stderr.on('data', (c) => { stderr = (stderr + c.toString()).slice(-600) })
+      proc.on('close', (code) => resolve(code === 0 ? { success: true } : { success: false, error: stderr || `ffmpeg exited ${code}` }))
+      proc.on('error', (err) => resolve({ success: false, error: err.message }))
+    })
+    return await require('./clipUpload').sendClips({
+      settings: store.get('engineRoom', null) || {},
+      matchRef,
+      source,
+      clips: Array.isArray(clips) ? clips : [],
+      encode,
+      tmpDir: app.getPath('temp'),
+      onProgress: (p) => {
+        if (event.sender && !event.sender.isDestroyed()) event.sender.send('engineRoom:clipProgress', p)
+      },
+    })
+  } catch (err) {
+    return { results: [], error: err.message }
   }
 })
