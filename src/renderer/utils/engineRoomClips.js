@@ -15,7 +15,7 @@ export function planClipSend(clips, events, players, engineRoomKeys) {
 
   for (const clip of clips || []) {
     if (clip.eventId == null) { skipped.oldClip++; continue }
-    const event = (events || []).find((e) => e.id === clip.eventId)
+    const event = (events || []).find((e) => String(e.id) === String(clip.eventId))
     if (!event) { skipped.noEvent++; continue }
     const player = (players || []).find((p) => p.id === event.playerId)
     if (event.playerId === 'opp' || player?.isOpposition) { skipped.opposition++; continue }
@@ -31,7 +31,7 @@ export function planClipSend(clips, events, players, engineRoomKeys) {
     send.push({
       clipId: clip.id,
       engineRoomId: player.engineRoomId,
-      eventId: event.id,
+      eventId: String(event.id),
       stat,
       half: event.half === 1 || event.half === 2 ? event.half : null,
       startSeconds,

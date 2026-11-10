@@ -28,12 +28,17 @@ describe('planClipSend', () => {
   it('sends a good clip with the event details', () => {
     const r = plan([clip()], [ev()])
     expect(r.send).toEqual([{
-      clipId: 1, engineRoomId: 'er-a', eventId: 10, stat: 'tackle', half: 1,
+      clipId: 1, engineRoomId: 'er-a', eventId: '10', stat: 'tackle', half: 1,
       startSeconds: 95, durationSeconds: 10, inPoint: 95, outPoint: 105,
       fingerprint: 'er-a|tackle|95.0|10.0',
     }])
     expect(r.already).toBe(0)
     expect(r.skipped).toEqual({ noEvent: 0, oldClip: 0, noLink: 0, opposition: 0, unknownStat: 0 })
+  })
+  it('sends a numeric event id as a string and still matches it', () => {
+    expect(plan([clip({ eventId: 10 })], [ev({ id: 10 })]).send[0].eventId).toBe('10')
+    expect(plan([clip({ eventId: '10' })], [ev({ id: 10 })]).send[0].eventId).toBe('10')
+    expect(plan([clip({ eventId: 10 })], [ev({ id: '10' })]).send[0].eventId).toBe('10')
   })
   it('counts a clip with no eventId as oldClip', () => {
     expect(plan([clip({ eventId: undefined })], [ev()]).skipped.oldClip).toBe(1)
