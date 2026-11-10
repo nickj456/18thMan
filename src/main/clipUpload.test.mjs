@@ -109,7 +109,7 @@ describe('sendClips', () => {
   it.each([
     [401, 'Wrong or old connection code.'],
     [404, 'Send Stats for this match first.'],
-    [503, 'Engine Room had a problem. Try again in a minute.'],
+    [503, "Clips aren't set up in Engine Room yet."],
   ])('stops early on %i keeping earlier results', async (status, msg) => {
     const { tmpDir, encode } = setup()
     let n = 0

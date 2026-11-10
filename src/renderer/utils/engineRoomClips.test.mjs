@@ -118,7 +118,7 @@ describe('sendClipsCheck', () => {
   })
   it('names the same-moment skip', () => {
     const r = sendClipsCheck('s1', { send: [{}], sentBefore: 0, skipped: { ...emptySkips, sameMoment: 2 } })
-    expect(r.confirm).toContain('2 skipped: 2 another clip of the same moment.')
+    expect(r.confirm).toContain('2 skipped: 2 duplicates of the same moment.')
   })
   it('says how many were sent before', () => {
     const r = sendClipsCheck('s1', { send: new Array(21).fill({}), sentBefore: 6, skipped: emptySkips })

@@ -39,8 +39,9 @@ async function requestWithStatus(settings, path, method, body, fetchImpl) {
     })
     const json = await res.json().catch(() => null)
     if (!res.ok) {
-      if (res.status >= 500) return { success: false, error: SERVER_PROBLEM, status: res.status }
-      const error = json && typeof json.error === 'string' && json.error ? json.error : `HTTP ${res.status}`
+      const body = json && typeof json.error === 'string' && json.error ? json.error : null
+      if (res.status >= 500 && (!body || body === 'failed')) return { success: false, error: SERVER_PROBLEM, status: res.status }
+      const error = body || `HTTP ${res.status}`
       return { success: false, error, status: res.status }
     }
     return { success: true, json }

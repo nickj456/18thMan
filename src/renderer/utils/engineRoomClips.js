@@ -65,7 +65,7 @@ function skipParts(skipped) {
   if (s.noEvent) parts.push(`${s.noEvent} whose tag was deleted`)
   if (s.opposition) parts.push(`${s.opposition} of the opposition`)
   if (s.unknownStat) parts.push(`${s.unknownStat} for stats Engine Room doesn't count`)
-  if (s.sameMoment) parts.push(`${s.sameMoment} another clip of the same moment`)
+  if (s.sameMoment) parts.push(`${s.sameMoment} ${s.sameMoment === 1 ? 'duplicate' : 'duplicates'} of the same moment`)
   return parts
 }
 
