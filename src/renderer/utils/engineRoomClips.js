@@ -60,7 +60,7 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 function skipParts(skipped) {
   const s = skipped || {}
   const parts = []
-  if (s.noLink) parts.push(`${s.noLink} with no Engine Room link`)
+  if (s.noLink) parts.push(`${s.noLink} for ${s.noLink === 1 ? 'a player' : 'players'} marked Not one of ours`)
   if (s.oldClip) parts.push(`${s.oldClip} not made from a tag (make them in Clip Builder)`)
   if (s.noEvent) parts.push(`${s.noEvent} whose tag was deleted`)
   if (s.opposition) parts.push(`${s.opposition} of the opposition`)

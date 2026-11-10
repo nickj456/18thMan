@@ -109,8 +109,12 @@ describe('sendClipsCheck', () => {
   it('names skip reasons when nothing can be sent', () => {
     const r = sendClipsCheck('s1', { send: [], sentBefore: 0, skipped: { ...emptySkips, noLink: 2, oldClip: 1 } })
     expect(r.ok).toBe(false)
-    expect(r.message).toContain('2 with no Engine Room link')
+    expect(r.message).toContain('2 for players marked Not one of ours')
     expect(r.message).toContain('1 not made from a tag')
+  })
+  it('uses the singular for one Not-one-of-ours skip', () => {
+    const r = sendClipsCheck('s1', { send: [], sentBefore: 0, skipped: { ...emptySkips, noLink: 1 } })
+    expect(r.message).toContain('1 for a player marked Not one of ours')
   })
   it('says nothing can be sent when nothing is sendable', () => {
     const r = sendClipsCheck('s1', { send: [], sentBefore: 0, skipped: emptySkips })
@@ -134,7 +138,7 @@ describe('sendClipsCheck', () => {
   it('adds a skipped line', () => {
     const r = sendClipsCheck('s1', { send: [{}], sentBefore: 0, skipped: { ...emptySkips, noLink: 2, oldClip: 1 } })
     expect(r.confirm).toContain('Send 1 clip to Engine Room?')
-    expect(r.confirm).toContain('3 skipped: 2 with no Engine Room link, 1 not made from a tag (make them in Clip Builder).')
+    expect(r.confirm).toContain('3 skipped: 2 for players marked Not one of ours, 1 not made from a tag (make them in Clip Builder).')
   })
 })
 

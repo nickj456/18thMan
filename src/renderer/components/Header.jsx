@@ -2,8 +2,10 @@ import React, { useState, useEffect, useRef } from 'react'
 import { exportCsv, generatePdfHtml } from '../utils/export'
 import EmailSettings from './EmailSettings'
 import EngineRoomSettings from './EngineRoomSettings'
+import LinkPlayersModal from './LinkPlayersModal'
 import ExportModal from './ExportModal'
 import { buildMatchPayload, sendCheck, sendSuccessMessage, ENGINE_ROOM_KEYS } from '../utils/engineRoom'
+import { playersNeedingLink, applyLinks } from '../utils/engineRoomLink'
 import { planClipSend, sendClipsCheck, sendClipsResultMessage, summariseClipResults } from '../utils/engineRoomClips'
 
 export default function Header({
@@ -12,13 +14,14 @@ export default function Header({
   onSaveSession, onOpenLibrary, onPresent, sessionName,
   authProfile, isTrial, trialDaysLeft, onSignOut,
   isDirty, currentSessionId, engineRoomOn, onEngineRoomSaved,
-  onCheckForUpdates, updateChecking, upToDate, markClipsSent,
+  onCheckForUpdates, updateChecking, upToDate, markClipsSent, onLinkPlayers,
 }) {
   const [showInfo, setShowInfo]                   = useState(false)
   const [showEmailSettings, setShowEmailSettings] = useState(false)
   const [showEngineRoom, setShowEngineRoom] = useState(false)
   const [showExportModal, setShowExportModal]     = useState(false)
   const [showSettings, setShowSettings]           = useState(false)
+  const [linkAsk, setLinkAsk] = useState(null) // null, or { needing, run } while the link modal is open
   const [clipProgress, setClipProgress] = useState(null) // null, or { done, total } while sending clips
   const clipSendingRef = useRef(false)
   const settingsRef = useRef(null)
@@ -56,7 +59,23 @@ export default function Header({
     }
   }
 
-  const handleSendToEngineRoom = async () => {
+  // Before a send: ask to link any tagged, unlinked home players, then run the send with the linked players.
+  const linkThenSend = (run) => {
+    const needing = currentSessionId ? playersNeedingLink(players, events) : []
+    if (needing.length === 0) { run(players, isDirty); return }
+    setLinkAsk({ needing, run })
+  }
+  const finishLinking = (choices) => {
+    const { run } = linkAsk
+    setLinkAsk(null)
+    onLinkPlayers?.(choices)
+    run(applyLinks(players, choices), true)
+  }
+
+  const handleSendToEngineRoom = () => linkThenSend(sendStats)
+  const handleSendClips = () => linkThenSend(sendClips)
+
+  const sendStats = async (players, isDirty) => {
     const check = sendCheck(currentSessionId, matchInfo, { players, events, isDirty })
     if (!check.ok) { showNotification(check.message, 'error'); return }
     if (!window.confirm(check.confirm)) return
@@ -69,7 +88,7 @@ export default function Header({
     }
   }
 
-  const handleSendClips = async () => {
+  const sendClips = async (players) => {
     if (clipSendingRef.current) return
     const plan = planClipSend(clips, events, players, ENGINE_ROOM_KEYS)
     const check = sendClipsCheck(currentSessionId, plan)
@@ -406,6 +425,12 @@ export default function Header({
       {showEmailSettings && <EmailSettings onClose={() => setShowEmailSettings(false)} />}
       {showEngineRoom && <EngineRoomSettings onClose={() => setShowEngineRoom(false)} onSaved={onEngineRoomSaved} />}
 
+      {linkAsk && (
+        <LinkPlayersModal
+          needing={linkAsk.needing} players={players}
+          onDone={finishLinking} onCancel={() => setLinkAsk(null)}
+        />
+      )}
       {showExportModal && (
         <ExportModal
           onExportCsv={handleExportCsv}

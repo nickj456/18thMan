@@ -12,6 +12,7 @@ import { authClient, checkAuth, signOut, trialDaysLeft } from './utils/authClien
 import { STAT_CLASSIFICATION } from './utils/stats'
 import { generateParentEmail } from './utils/export'
 import { engineRoomEnabled } from './utils/engineRoom'
+import { applyLinks } from './utils/engineRoomLink'
 import LoginScreen from './components/LoginScreen'
 
 
@@ -402,6 +403,12 @@ export default function App() {
     setUndoStack([])
   }, [])
 
+  // Links chosen in the send-time modal. Players aren't in the dirty effect's deps, so mark the session dirty here.
+  const linkPlayers = useCallback((choices) => {
+    setPlayers(prev => applyLinks(prev, choices))
+    setIsDirty(true)
+  }, [])
+
   const updatePlayer = useCallback((playerId, updates) => {
     setPlayers(prev => prev.map(p => p.id === playerId ? { ...p, ...updates } : p))
     setSelectedPlayer(prev => prev?.id === playerId ? { ...prev, ...updates } : prev)
@@ -531,7 +538,7 @@ export default function App() {
         onSaveSession={handleSaveSession}
         isDirty={isDirty}
         currentSessionId={currentSessionId}
-        engineRoomOn={engineRoomOn}
+        engineRoomOn={engineRoomOn} onLinkPlayers={linkPlayers}
         onEngineRoomSaved={(s) => setEngineRoomOn(engineRoomEnabled(s))}
         onCheckForUpdates={async () => { setUpdateChecking(true); setUpToDate(false); await window.electron?.checkForUpdates() }}
         updateChecking={updateChecking}
