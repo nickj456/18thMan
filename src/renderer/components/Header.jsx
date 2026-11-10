@@ -3,7 +3,8 @@ import { exportCsv, generatePdfHtml } from '../utils/export'
 import EmailSettings from './EmailSettings'
 import EngineRoomSettings from './EngineRoomSettings'
 import ExportModal from './ExportModal'
-import { buildMatchPayload, sendCheck, sendSuccessMessage } from '../utils/engineRoom'
+import { buildMatchPayload, sendCheck, sendSuccessMessage, ENGINE_ROOM_KEYS } from '../utils/engineRoom'
+import { planClipSend, sendClipsCheck, sendClipsResultMessage } from '../utils/engineRoomClips'
 
 export default function Header({
   videoFile, events, clips, players, outputFolder, showNotification,
@@ -11,13 +12,15 @@ export default function Header({
   onSaveSession, onOpenLibrary, onPresent, sessionName,
   authProfile, isTrial, trialDaysLeft, onSignOut,
   isDirty, currentSessionId, engineRoomOn, onEngineRoomSaved,
-  onCheckForUpdates, updateChecking, upToDate,
+  onCheckForUpdates, updateChecking, upToDate, markClipsSent,
 }) {
   const [showInfo, setShowInfo]                   = useState(false)
   const [showEmailSettings, setShowEmailSettings] = useState(false)
   const [showEngineRoom, setShowEngineRoom] = useState(false)
   const [showExportModal, setShowExportModal]     = useState(false)
   const [showSettings, setShowSettings]           = useState(false)
+  const [clipProgress, setClipProgress] = useState(null) // null, or { done, total } while sending clips
+  const clipSendingRef = useRef(false)
   const settingsRef = useRef(null)
 
   useEffect(() => {
@@ -63,6 +66,39 @@ export default function Header({
       else showNotification(res?.error || "Couldn't reach Engine Room. Check the address and your internet.", 'error')
     } catch {
       showNotification("Couldn't reach Engine Room. Check the address and your internet.", 'error')
+    }
+  }
+
+  const handleSendClips = async () => {
+    if (clipSendingRef.current) return
+    const plan = planClipSend(clips, events, players, ENGINE_ROOM_KEYS)
+    const check = sendClipsCheck(currentSessionId, plan)
+    if (!check.ok) { showNotification(check.message, 'error'); return }
+    if (!window.confirm(check.confirm)) return
+    clipSendingRef.current = true
+    setClipProgress({ done: 0, total: plan.send.length })
+    const unsubscribe = window.electron.onEngineRoomClipProgress?.((p) => setClipProgress({ done: p.done, total: p.total }))
+    try {
+      const res = await window.electron.sendClipsToEngineRoom({
+        matchRef: currentSessionId,
+        video: { path: videoFile?.path ?? null, veoUrl: videoFile?.veoUrl ?? null },
+        clips: plan.send,
+      })
+      const results = res?.results || []
+      markClipsSent?.(results)
+      const sent = results.filter(r => r.status === 'sent').length
+      const alreadyThere = results.filter(r => r.status === 'already').length
+      const failed = res?.error ? plan.send.length - sent : results.filter(r => r.status === 'failed').length
+      const message = sendClipsResultMessage({
+        sent, already: plan.already + alreadyThere, failed, skipped: plan.skipped, error: res?.error || null,
+      })
+      showNotification(message, res?.error ? 'error' : undefined)
+    } catch {
+      showNotification("Couldn't reach Engine Room. Check the address and your internet.", 'error')
+    } finally {
+      if (typeof unsubscribe === 'function') unsubscribe()
+      clipSendingRef.current = false
+      setClipProgress(null)
     }
   }
 
@@ -181,7 +217,12 @@ export default function Header({
         <Btn onClick={() => setShowExportModal(true)}>Export</Btn>
 
         {/* Send the tagged session to Engine Room as a match */}
-        {engineRoomOn && <Btn onClick={handleSendToEngineRoom}>SEND TO ENGINE ROOM</Btn>}
+        {engineRoomOn && <Btn onClick={handleSendToEngineRoom}>SEND STATS</Btn>}
+        {engineRoomOn && (
+          <Btn onClick={handleSendClips} disabled={!!clipProgress}>
+            {clipProgress ? `SENDING ${clipProgress.done}/${clipProgress.total}…` : 'SEND CLIPS'}
+          </Btn>
+        )}
 
         {/* Present */}
         <Btn onClick={onPresent} style={{ background: 'rgba(83,74,183,0.15)', borderColor: 'var(--purple)', color: 'var(--purple)' }}>
@@ -400,22 +441,24 @@ function SaveBtn({ onClick, children, isDirty }) {
   )
 }
 
-function Btn({ onClick, children, accent, active, style }) {
+function Btn({ onClick, children, accent, active, style, disabled }) {
   const [hov, setHov] = useState(false)
   const highlighted = hov || active
   return (
     <button
       onClick={onClick}
+      disabled={disabled}
       onMouseEnter={() => setHov(true)}
       onMouseLeave={() => setHov(false)}
       style={{
+        opacity: disabled ? 0.6 : 1,
         background: accent ? (hov ? 'var(--brand-dim)' : 'var(--brand)') : (highlighted ? 'rgba(232,86,10,0.1)' : 'transparent'),
         color: accent ? '#fff' : (highlighted ? 'var(--brand)' : 'var(--muted)'),
         border: `1px solid ${accent ? 'var(--brand)' : (highlighted ? 'var(--brand)' : 'var(--border)')}`,
         padding: '5px 12px', borderRadius: 2,
         fontFamily: 'var(--font-ui)', fontSize: 11, fontWeight: 700,
         letterSpacing: 0.8, textTransform: 'uppercase',
-        cursor: 'pointer', transition: 'all 0.12s',
+        cursor: disabled ? 'default' : 'pointer', transition: 'all 0.12s',
         ...style,
       }}
     >

@@ -50,7 +50,7 @@ function skipParts(skipped) {
   const s = skipped || {}
   const parts = []
   if (s.noLink) parts.push(`${s.noLink} with no Engine Room link`)
-  if (s.oldClip) parts.push(`${s.oldClip} made before this update (make it again in Clip Builder)`)
+  if (s.oldClip) parts.push(`${s.oldClip} not made from a tag (make them in Clip Builder)`)
   if (s.noEvent) parts.push(`${s.noEvent} whose tag was deleted`)
   if (s.opposition) parts.push(`${s.opposition} of the opposition`)
   if (s.unknownStat) parts.push(`${s.unknownStat} for stats Engine Room doesn't count`)

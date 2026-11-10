@@ -112,7 +112,7 @@ export function buildMatchPayload(sessionId, matchInfo, players, events) {
 }
 
 export const UNSAVED_MESSAGE = 'Save the session first (💾) so Engine Room can recognise it if you send it again.'
-export const SEND_CONFIRM_MESSAGE = 'Send to Engine Room? This replaces anything already sent for this match, including any changes a coach made there. A coach checks it and releases it to the players.'
+export const SEND_CONFIRM_MESSAGE = 'Send stats to Engine Room? This replaces anything already sent for this match, including any changes a coach made there. A coach checks it and releases it to the players.'
 
 // Names of picked (linked) home players with no tags at all: they'd be sent as all zeros.
 export function untaggedLinkedPlayers(players, events) {

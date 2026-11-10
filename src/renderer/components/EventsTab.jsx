@@ -31,7 +31,7 @@ export default function EventsTab({ events, deleteEvent, seekTo, videoDuration, 
       const inPoint  = Math.max(0, ev.timestamp - bufferBefore)
       const outPoint = videoDuration ? Math.min(videoDuration, ev.timestamp + bufferAfter) : ev.timestamp + bufferAfter
       if (outPoint > inPoint) {
-        addClip?.({ inPoint, outPoint, label: `${ev.statLabel} – ${ev.playerName} ${fmt(ev.timestamp)}`, playerName: ev.playerName })
+        addClip?.({ inPoint, outPoint, label: `${ev.statLabel} – ${ev.playerName} ${fmt(ev.timestamp)}`, playerName: ev.playerName, eventId: ev.id, statKey: ev.statKey, playerId: ev.playerId })
         count++
       }
     })

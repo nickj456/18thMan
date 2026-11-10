@@ -95,7 +95,7 @@ describe('sendClipsCheck', () => {
     const r = sendClipsCheck('s1', { send: [], already: 0, skipped: { ...emptySkips, noLink: 2, oldClip: 1 } })
     expect(r.ok).toBe(false)
     expect(r.message).toContain('2 with no Engine Room link')
-    expect(r.message).toContain('1 made before this update')
+    expect(r.message).toContain('1 not made from a tag')
   })
   it('says so when everything is already there', () => {
     const r = sendClipsCheck('s1', { send: [], already: 3, skipped: emptySkips })
@@ -112,7 +112,7 @@ describe('sendClipsCheck', () => {
   it('adds a skipped line', () => {
     const r = sendClipsCheck('s1', { send: [{}], already: 0, skipped: { ...emptySkips, noLink: 2, oldClip: 1 } })
     expect(r.confirm).toContain('Send 1 clip to Engine Room?')
-    expect(r.confirm).toContain('3 skipped: 2 with no Engine Room link, 1 made before this update (make it again in Clip Builder).')
+    expect(r.confirm).toContain('3 skipped: 2 with no Engine Room link, 1 not made from a tag (make them in Clip Builder).')
   })
 })
 

@@ -421,6 +421,16 @@ export default function App() {
   const addClip = useCallback((clip) => setClips(p => [...p, { ...clip, id: clip.id ?? Date.now(), status: clip.status ?? 'pending' }]), [])
   const updateClipStatus = useCallback((id, status, outputFile) =>
     setClips(p => p.map(c => c.id === id ? { ...c, status, outputFile } : c)), [])
+  // Remember which clips Engine Room has, so the next send skips them. The session is marked dirty (clips changed), so a save keeps it.
+  const markClipsSent = useCallback((results) => {
+    const done = new Map((results || []).filter(r => r.status === 'sent' || r.status === 'already').map(r => [r.clipId, r]))
+    if (!done.size) return
+    const sentAt = new Date().toISOString()
+    setClips(p => p.map(c => {
+      const r = done.get(c.id)
+      return r ? { ...c, engineRoom: { fingerprint: r.fingerprint, clipId: r.erClipId, sentAt } } : c
+    }))
+  }, [])
   const deleteClip = useCallback((id) => setClips(p => p.filter(c => c.id !== id)), [])
   const reorderClips = useCallback((newOrder) => setClips(newOrder), [])
 
@@ -513,7 +523,7 @@ export default function App() {
         </div>
       )}
       <Header
-        videoFile={videoFile} events={events} clips={clips}
+        videoFile={videoFile} events={events} clips={clips} markClipsSent={markClipsSent}
         players={effectivePlayers} outputFolder={outputFolder}
         showNotification={showNotification}
         matchInfo={matchInfo} setMatchInfo={setMatchInfo}

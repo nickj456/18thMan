@@ -1,13 +1,18 @@
-// Contract smoke test: build a match payload the way the app does, then run it through Engine Room's real parser.
-// Read-only towards the Engine Room repo. Run: npx tsx scripts/engine-room-contract-check.mjs
-// The Engine Room repo path comes from the ENGINE_ROOM_DIR env var (default C:/Users/nickj/er-matches), e.g.
-//   ENGINE_ROOM_DIR=/path/to/er-matches npx tsx scripts/engine-room-contract-check.mjs
+// Contract smoke test: build payloads the way the app does, then run them through Engine Room's real parsers.
+// Read-only towards the Engine Room repo. Run with the Engine Room repo path in ENGINE_ROOM_DIR:
+//   ENGINE_ROOM_DIR=/path/to/engine-room-repo npx tsx scripts/engine-room-contract-check.mjs
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { buildMatchPayload } from '../src/renderer/utils/engineRoom.js'
+import { buildMatchPayload, ENGINE_ROOM_KEYS } from '../src/renderer/utils/engineRoom.js'
+import { planClipSend } from '../src/renderer/utils/engineRoomClips.js'
 
-const engineRoomDir = process.env.ENGINE_ROOM_DIR || 'C:/Users/nickj/er-matches'
+const engineRoomDir = process.env.ENGINE_ROOM_DIR
+if (!engineRoomDir) {
+  console.error('Set ENGINE_ROOM_DIR to the Engine Room repo folder, e.g. ENGINE_ROOM_DIR=/path/to/engine-room-repo npx tsx scripts/engine-room-contract-check.mjs')
+  process.exit(1)
+}
 const { parseAnalystMatch } = await import(pathToFileURL(join(engineRoomDir, 'lib', 'analyst.ts')).href)
+const { parseClipSlot } = await import(pathToFileURL(join(engineRoomDir, 'lib', 'analyst-clips.ts')).href)
 
 const today = new Date().toISOString().slice(0, 10)
 const players = [
@@ -31,4 +36,33 @@ try {
   process.exitCode = 1
 } catch (e) {
   console.log('REJECTED (expected):', e.message)
+}
+
+// Clips: one line from planClipSend, mapped to the wire body the main process posts.
+const clipEvents = [{ id: 10, timestamp: 100, half: 1, playerId: 1, statKey: 'tackle' }]
+const clips = [{ id: 1, inPoint: 95, outPoint: 105, eventId: 10 }]
+const { send } = planClipSend(clips, clipEvents, players, ENGINE_ROOM_KEYS)
+const toBody = (line) => ({
+  matchRef: 'lx2abc',
+  engineRoomId: line.engineRoomId,
+  eventId: line.eventId,
+  stat: line.stat,
+  half: line.half,
+  startSeconds: line.startSeconds,
+  durationSeconds: line.durationSeconds,
+})
+if (send.length !== 1) {
+  console.log('planClipSend did not produce one line')
+  process.exitCode = 1
+} else {
+  const body = toBody(send[0])
+  console.log('CLIP BODY', JSON.stringify(body))
+  console.log('CLIP ACCEPTED', JSON.stringify(parseClipSlot(body)))
+  try {
+    parseClipSlot({ ...body, stat: 'metres' })
+    console.log('METRES CLIP WAS NOT REJECTED')
+    process.exitCode = 1
+  } catch (e) {
+    console.log('METRES CLIP REJECTED (expected):', e.message)
+  }
 }

@@ -200,7 +200,7 @@ describe('sendCheck', () => {
   })
   it('otherwise returns the confirm text', () => {
     expect(sendCheck('lx2abc', info)).toEqual({ ok: true, confirm: SEND_CONFIRM_MESSAGE })
-    expect(SEND_CONFIRM_MESSAGE).toBe('Send to Engine Room? This replaces anything already sent for this match, including any changes a coach made there. A coach checks it and releases it to the players.')
+    expect(SEND_CONFIRM_MESSAGE).toBe('Send stats to Engine Room? This replaces anything already sent for this match, including any changes a coach made there. A coach checks it and releases it to the players.')
   })
 })
 
