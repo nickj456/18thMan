@@ -788,19 +788,15 @@ ipcMain.handle('engineRoom:sendClips', async (event, { matchRef, video, clips } 
     let source = video && video.path ? video.path : null
     if (!source && video && video.veoUrl) {
       const r = await resolveVeoVideo(video.veoUrl)
-      if (r.url) source = r.url
+      if (!r.url) return { results: [], error: require('./clipUpload').VEO_FAILED }
+      source = r.url
     }
     if (!source) return { results: [], error: 'Open the match video first.' }
 
     const store = await getStore()
     const { spawn } = require('child_process')
-    const encode = (args) => new Promise((resolve) => {
-      const proc = spawn(getFfmpegPath(), args)
-      let stderr = ''
-      proc.stderr.on('data', (c) => { stderr = (stderr + c.toString()).slice(-600) })
-      proc.on('close', (code) => resolve(code === 0 ? { success: true } : { success: false, error: stderr || `ffmpeg exited ${code}` }))
-      proc.on('error', (err) => resolve({ success: false, error: err.message }))
-    })
+    const { runFfmpeg } = require('./clipUpload')
+    const encode = (args) => runFfmpeg({ spawn, ffmpegPath: getFfmpegPath(), args })
     return await require('./clipUpload').sendClips({
       settings: store.get('engineRoom', null) || {},
       matchRef,

@@ -3,13 +3,14 @@ const fs = require('fs')
 const path = require('path')
 const client = require('./engineRoomClient')
 
+const ENCODE_TIMEOUT_MS = 3 * 60 * 1000
 const VEO_FAILED = "Couldn't read the video from Veo. Open the downloaded match video in the Analyst, then press Send Clips again."
 
 function clipEncodeArgs({ source, startSeconds, durationSeconds, output, fromWeb }) {
   return [
     '-y',
     '-ss', String(startSeconds),
-    ...(fromWeb ? ['-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '5'] : []),
+    ...(fromWeb ? ['-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '5', '-rw_timeout', '30000000'] : []),
     '-i', source,
     '-t', String(durationSeconds),
     '-an',
@@ -25,6 +26,24 @@ function clipEncodeArgs({ source, startSeconds, durationSeconds, output, fromWeb
 
 // Only a 400 from Engine Room is about this one clip; anything else (401, 404, 503, no answer) ends the send.
 const isClipOnly = (r) => r.clipOnly === true || r.status === 400
+
+// Runs ffmpeg with a kill timer so a stalled stream can't hang the send. spawn is injected for tests.
+function runFfmpeg({ spawn, ffmpegPath, args, timeoutMs = ENCODE_TIMEOUT_MS }) {
+  return new Promise((resolve) => {
+    let settled = false
+    let stderr = ''
+    const finish = (r) => { if (settled) return; settled = true; clearTimeout(timer); resolve(r) }
+    let proc
+    const timer = setTimeout(() => {
+      try { proc && proc.kill() } catch {}
+      finish({ success: false, error: 'timed out' })
+    }, timeoutMs)
+    try { proc = spawn(ffmpegPath, args) } catch (err) { return finish({ success: false, error: err.message }) }
+    proc.stderr.on('data', (c) => { stderr = (stderr + c.toString()).slice(-600) })
+    proc.on('close', (code) => finish(code === 0 ? { success: true } : { success: false, error: stderr || `ffmpeg exited ${code}` }))
+    proc.on('error', (err) => finish({ success: false, error: err.message }))
+  })
+}
 
 async function sendClips({ settings, matchRef, source, clips, encode, fetchImpl = fetch, tmpDir, onProgress }) {
   const results = []
@@ -87,4 +106,4 @@ async function sendClips({ settings, matchRef, source, clips, encode, fetchImpl 
   return { results, error: null }
 }
 
-module.exports = { clipEncodeArgs, sendClips }
+module.exports = { clipEncodeArgs, sendClips, runFfmpeg, VEO_FAILED }

@@ -4,7 +4,7 @@ import fs from 'fs'
 import os from 'os'
 import path from 'path'
 const require = createRequire(import.meta.url)
-const { clipEncodeArgs, sendClips } = require('./clipUpload.js')
+const { clipEncodeArgs, sendClips, runFfmpeg, VEO_FAILED } = require('./clipUpload.js')
 
 const settings = { url: 'https://er.example.com', code: 'abc' }
 const res = (body, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => body })
@@ -40,6 +40,36 @@ describe('clipEncodeArgs', () => {
   it('adds reconnect flags before -i for web sources', () => {
     const a = clipEncodeArgs({ ...base, fromWeb: true })
     expect(a.indexOf('-reconnect')).toBeLessThan(a.indexOf('-i'))
+    expect(a.indexOf('-rw_timeout')).toBeGreaterThan(-1)
+    expect(a.indexOf('-rw_timeout')).toBeLessThan(a.indexOf('-i'))
+    expect(clipEncodeArgs(base)).not.toContain('-rw_timeout')
+  })
+})
+
+describe('runFfmpeg', () => {
+  const fakeProc = () => {
+    const h = {}
+    return { kill: vi.fn(), stderr: { on: () => {} }, on: (e, f) => { h[e] = f }, emit: (e, v) => h[e](v) }
+  }
+  it('kills a stalled process and reports timed out', async () => {
+    const proc = fakeProc()
+    const out = await runFfmpeg({ spawn: () => proc, ffmpegPath: 'ff', args: [], timeoutMs: 20 })
+    expect(out).toEqual({ success: false, error: 'timed out' })
+    expect(proc.kill).toHaveBeenCalled()
+  })
+  it('resolves success on exit 0 without killing', async () => {
+    const proc = fakeProc()
+    const p = runFfmpeg({ spawn: () => proc, ffmpegPath: 'ff', args: [], timeoutMs: 1000 })
+    proc.emit('close', 0)
+    expect(await p).toEqual({ success: true })
+    expect(proc.kill).not.toHaveBeenCalled()
+  })
+  it('a timed-out web encode makes sendClips stop with the Veo message', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'clipup-'))
+    const encode = (args) => runFfmpeg({ spawn: () => fakeProc(), ffmpegPath: 'ff', args, timeoutMs: 20 })
+    const fetchImpl = fakeFetch({ slot: uploadSlot(1) })
+    const out = await sendClips({ settings, matchRef: 'S1', source: 'https://cdn.example.com/v.mp4', clips: [line(1)], encode, fetchImpl, tmpDir })
+    expect(out.error).toBe(VEO_FAILED)
   })
 })
 
