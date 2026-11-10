@@ -27,6 +27,25 @@ describe('getSquad', () => {
     expect(await getSquad(settings, fetchImpl)).toEqual({ success: false, error: msg })
   })
 
+  it('passes through a 5xx message that Engine Room wrote on purpose', async () => {
+    const msg = "Clips aren't set up in Engine Room yet."
+    expect(await getSquad(settings, vi.fn().mockResolvedValue(okResponse({ error: msg }, 503)))).toEqual({ success: false, error: msg })
+  })
+
+  it('maps a 500 with the bare "failed" error to the generic text', async () => {
+    expect(await getSquad(settings, vi.fn().mockResolvedValue(okResponse({ error: 'failed' }, 500))))
+      .toEqual({ success: false, error: 'Engine Room had a problem. Try again in a minute.' })
+  })
+
+  it('maps a 5xx with no error body to the generic text, keeping the status on clip slots', async () => {
+    for (const code of [500, 502, 503]) {
+      expect(await getSquad(settings, vi.fn().mockResolvedValue(okResponse({}, code))))
+        .toEqual({ success: false, error: 'Engine Room had a problem. Try again in a minute.' })
+    }
+    const slot = await requestClipSlot(settings, {}, vi.fn().mockResolvedValue(okResponse({}, 500)))
+    expect(slot).toEqual({ success: false, error: 'Engine Room had a problem. Try again in a minute.', status: 500 })
+  })
+
   it('falls back to HTTP status when the body has no error', async () => {
     const fetchImpl = vi.fn().mockResolvedValue({ ok: false, status: 413, json: async () => { throw new Error('no json') } })
     expect(await getSquad(settings, fetchImpl)).toEqual({ success: false, error: 'HTTP 413' })
