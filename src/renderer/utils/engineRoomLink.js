@@ -49,3 +49,15 @@ export function applyLinks(players, choices) {
     return { ...p, engineRoomId: c, engineRoomSkip: false }
   })
 }
+
+// For SEND CLIPS: only players behind tag-based clips that would otherwise be skipped for lack of a link.
+export function playersNeedingLinkForClips(clips, events, players) {
+  const wanted = new Set()
+  for (const clip of clips || []) {
+    if (clip.eventId == null) continue
+    const event = (events || []).find((e) => String(e.id) === String(clip.eventId))
+    if (event) wanted.add(event.playerId)
+  }
+  return (players || []).filter((p) =>
+    !p.isOpposition && p.id !== 'opp' && !p.engineRoomId && !p.engineRoomSkip && wanted.has(p.id))
+}

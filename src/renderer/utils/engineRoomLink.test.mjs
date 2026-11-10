@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { NOT_OURS, playersNeedingLink, suggestLinks, linkOptions, applyLinks, allChosen } from './engineRoomLink'
+import { NOT_OURS, playersNeedingLink, playersNeedingLinkForClips, suggestLinks, linkOptions, applyLinks, allChosen } from './engineRoomLink'
 
 const p = (id, name, extra = {}) => ({ id, number: id, name, isOpposition: false, engineRoomId: null, ...extra })
 const OPP = { id: 'opp', number: 0, name: 'Opposition', isOpposition: true }
@@ -71,5 +71,19 @@ describe('allChosen', () => {
     const needing = [p(1, 'A'), p(2, 'B')]
     expect(allChosen(needing, { 1: 'a' })).toBe(false)
     expect(allChosen(needing, { 1: 'a', 2: NOT_OURS })).toBe(true)
+  })
+})
+
+describe('playersNeedingLinkForClips', () => {
+  const clip = (id, eventId) => ({ id, eventId })
+  const evt = (id, playerId) => ({ id, playerId, statKey: 'tackle' })
+  it('returns only players behind tag-based clips that would be skipped for no link', () => {
+    const players = [p(1, 'A'), p(2, 'B'), p(3, 'C', { engineRoomId: 'x' }), p(4, 'D', { engineRoomSkip: true }), p(5, 'E'), OPP]
+    const events = [evt(10, 1), evt(11, 3), evt(12, 4), evt(13, 5), evt(14, 'opp'), evt(15, 2)]
+    const clips = [clip('a', 10), clip('b', 11), clip('c', 12), clip('d', 14), clip('e', 99), clip('f', null), clip('g', 10)]
+    expect(playersNeedingLinkForClips(clips, events, players).map((x) => x.id)).toEqual([1])
+  })
+  it('is empty with no clips', () => {
+    expect(playersNeedingLinkForClips([], [evt(1, 1)], [p(1, 'A')])).toEqual([])
   })
 })

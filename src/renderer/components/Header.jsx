@@ -5,7 +5,7 @@ import EngineRoomSettings from './EngineRoomSettings'
 import LinkPlayersModal from './LinkPlayersModal'
 import ExportModal from './ExportModal'
 import { buildMatchPayload, sendCheck, sendSuccessMessage, ENGINE_ROOM_KEYS } from '../utils/engineRoom'
-import { playersNeedingLink, applyLinks } from '../utils/engineRoomLink'
+import { playersNeedingLink, playersNeedingLinkForClips, applyLinks } from '../utils/engineRoomLink'
 import { planClipSend, sendClipsCheck, sendClipsResultMessage, summariseClipResults } from '../utils/engineRoomClips'
 
 export default function Header({
@@ -60,8 +60,8 @@ export default function Header({
   }
 
   // Before a send: ask to link any tagged, unlinked home players, then run the send with the linked players.
-  const linkThenSend = (run) => {
-    const needing = currentSessionId ? playersNeedingLink(players, events) : []
+  const linkThenSend = (run, pick = playersNeedingLink(players, events)) => {
+    const needing = currentSessionId ? pick : []
     if (needing.length === 0) { run(players, isDirty); return }
     setLinkAsk({ needing, run })
   }
@@ -73,7 +73,10 @@ export default function Header({
   }
 
   const handleSendToEngineRoom = () => linkThenSend(sendStats)
-  const handleSendClips = () => linkThenSend(sendClips)
+  const handleSendClips = () => {
+    if (clipSendingRef.current) return
+    linkThenSend(sendClips, playersNeedingLinkForClips(clips, events, players))
+  }
 
   const sendStats = async (players, isDirty) => {
     const check = sendCheck(currentSessionId, matchInfo, { players, events, isDirty })
