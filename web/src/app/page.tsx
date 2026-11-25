@@ -2003,7 +2003,11 @@ export default async function LandingPage() {
             </div>
 
             <p style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>
-              © {new Date().getFullYear()} 18th Man. Built for rugby league coaches.
+              © {new Date().getFullYear()} 18th Man. Built for rugby league coaches by{' '}
+              <a href="https://agentisdigital.app/" target="_blank" rel="noopener" style={{ color: 'inherit' }}>
+                Agentis Digital
+              </a>
+              .
             </p>
           </div>
         </footer>
