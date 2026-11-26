@@ -5,6 +5,7 @@ import { Barlow_Condensed, Source_Serif_4 } from 'next/font/google'
 import { DownloadForm } from '@/components/landing/DownloadForm'
 import { ExitIntentPopup } from '@/components/landing/ExitIntentPopup'
 import { MobileMenu } from '@/components/landing/MobileMenu'
+import { HeroShader } from '@/components/landing/HeroShader'
 
 const barlow = Barlow_Condensed({
   weight: ['400', '600', '700', '800'],
@@ -531,32 +532,7 @@ export default async function LandingPage() {
 
           <HexGridBg opacity={0.09} />
 
-          {/* Ember glow top-right */}
-          <div
-            style={{
-              position: 'absolute',
-              top: '-200px',
-              right: '-150px',
-              width: '600px',
-              height: '600px',
-              borderRadius: '50%',
-              background: 'radial-gradient(circle, rgba(232,86,10,0.12) 0%, transparent 65%)',
-              pointerEvents: 'none',
-            }}
-          />
-          {/* Subtle bottom glow */}
-          <div
-            style={{
-              position: 'absolute',
-              bottom: '-100px',
-              left: '10%',
-              width: '400px',
-              height: '400px',
-              borderRadius: '50%',
-              background: 'radial-gradient(circle, rgba(74,222,128,0.04) 0%, transparent 65%)',
-              pointerEvents: 'none',
-            }}
-          />
+          <HeroShader />
 
           <div style={{ maxWidth: '1200px', margin: '0 auto', width: '100%', position: 'relative' }}>
             <div className="hero-grid">
